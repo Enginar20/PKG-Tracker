@@ -1,7 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PKG Tracker</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
 <style>
 /* Layout: slim top bar with export, four status tiles that double as filters, then one dense row per radio link; edits happen in a side panel */
 :root {
@@ -172,23 +178,44 @@ select.field { padding-inline-end: 8px; }
   .act { grid-area: act; justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: no-preference) { .progress i { transition: width .3s; } }
-</style>
 
-<div class="wrap">
+/* login */
+.loginwrap { min-height: 80vh; display: flex; align-items: center; justify-content: center; }
+.login { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+.login h1 { font-size: 24px; }
+.login .sub { margin: 0; }
+.login form { display: flex; flex-direction: column; gap: 14px; }
+.login .field { width: 100%; }
+.who .btn { margin-inline-start: 4px; }
+</style>
+</head>
+<body>
+<div id="login" class="loginwrap" hidden>
+  <div class="login">
+    <div><h1>PKG Tracker</h1><p class="sub" id="loginSub">Sign in with your work email to continue.</p></div>
+    <form id="loginForm" novalidate>
+      <label class="lab" for="email">Email<input class="field" id="email" type="email" autocomplete="username" required></label>
+      <label class="lab" for="password">Password<input class="field" id="password" type="password" autocomplete="current-password" required></label>
+      <div class="err" id="loginErr" role="alert"></div>
+      <button class="btn primary" id="loginBtn" type="submit">Sign in</button>
+    </form>
+  </div>
+</div>
+
+<div class="wrap" id="app" hidden>
   <div class="top">
     <div>
       <h1>PKG Tracker</h1>
       <p class="sub">Download link, coordinator and finish date for every radio link. If a link is not complete, note where it stopped.</p>
     </div>
     <div class="tools">
-    <div class="who" id="who" hidden></div>
-    <button class="btn primary" id="export" type="button" disabled>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
-      Download Excel
-    </button>
+      <div class="who" id="who"></div>
+      <button class="btn primary" id="export" type="button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+        Download Excel
+      </button>
     </div>
   </div>
-  <div id="readonly" class="banner" hidden>You have view-only access. You can see and download packages, but editing needs Contributor access or higher.</div>
   <div class="tiles" id="tiles" aria-live="polite"></div>
   <div class="controls">
     <input class="field search" id="q" type="search" placeholder="Search site name, code or coordinator" aria-label="Search">
@@ -204,9 +231,9 @@ select.field { padding-inline-end: 8px; }
 
 <script>
 (function () {
-  document.documentElement.lang = "en"; document.documentElement.dir = "ltr";
+  var cfg = window.PKG_CONFIG || {};
   var STATUS = { todo: "Not started", partial: "Incomplete", done: "Done" };
-  var rows = [], loaded = false, failed = false, signedOut = false, canWrite = false, db = null, dls = null, userNs = null, myId = null, names = {};
+  var sb = null, rows = [], loaded = false, failed = false, myEmail = "", subscribed = false;
   var filter = { q: "", proj: "", st: "" };
   var $ = function (id) { return document.getElementById(id); };
 
@@ -226,7 +253,7 @@ select.field { padding-inline-end: 8px; }
   function safeUrl(u) { return /^https?:\/\//i.test((u || "").trim()) ? u.trim() : ""; }
   var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   function fmtDate(iso) {
-    var p = (iso || "").split("-"); if (p.length !== 3) return iso || "";
+    var p = (iso || "").slice(0, 10).split("-"); if (p.length !== 3) return iso || "";
     return parseInt(p[2], 10) + " " + MON[parseInt(p[1], 10) - 1] + " " + p[0];
   }
   function todayIso() {
@@ -237,6 +264,11 @@ select.field { padding-inline-end: 8px; }
   function toast(msg) {
     var t = $("toast"); t.textContent = msg; t.hidden = false;
     clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 2600);
+  }
+  function fromDb(r) {
+    return { id: r.id, n: r.n, siteA: r.site_a, codeA: r.code_a, siteB: r.site_b, codeB: r.code_b, project: r.project, action: r.action,
+      pkgUrl: r.pkg_url || "", coordinator: r.coordinator || "", status: r.status || "todo", finishedAt: r.finished_at || "",
+      note: r.note || "", updatedAt: r.updated_at || "", updatedBy: r.updated_by || "" };
   }
 
   function matches(r, ignoreStatus) {
@@ -261,14 +293,15 @@ select.field { padding-inline-end: 8px; }
     });
     if (total) box.appendChild(h("div", { class: "progress", role: "img", "aria-label": cnt.done + " of " + total + " done" },
       h("i", { class: "d", style: "width:" + (cnt.done / total * 100) + "%" }), h("i", { class: "p", style: "width:" + (cnt.partial / total * 100) + "%" })));
-
     var projs = {}; rows.forEach(function (r) { if (r.project) projs[r.project] = 1; });
     var sel = $("proj"), cur = filter.proj; sel.textContent = "";
     sel.appendChild(h("option", { value: "" }, "All projects"));
     Object.keys(projs).sort().forEach(function (k) { sel.appendChild(h("option", { value: k }, k)); });
     sel.value = cur;
-    $("export").disabled = !rows.length || !dls;
+    $("export").disabled = !rows.length;
   }
+
+  function who(email) { return email === myEmail ? "you" : (email ? email.split("@")[0] : "a colleague"); }
 
   function rowEl(r, i) {
     var s = st(r), url = safeUrl(r.pkgUrl);
@@ -277,12 +310,12 @@ select.field { padding-inline-end: 8px; }
     if (s === "partial") detail.appendChild(r.note ? h("span", { class: "blocker" }, h("b", null, "Stopped at: "), r.note) : h("span", { class: "muted" }, "No note on where it stopped"));
     else if (r.note) detail.appendChild(h("span", null, r.note));
     if (s === "todo" && !r.note) detail.appendChild(h("span", { class: "muted" }, "—"));
-    if (r.updatedBy && r.updatedAt) detail.appendChild(h("span", { class: "upd" }, "Updated by " + (r.updatedBy === myId ? "you" : (names[r.updatedBy] || "a colleague")) + " · " + fmtDate(new Date(r.updatedAt).toISOString().slice(0, 10))));
+    if (r.updatedBy) detail.appendChild(h("span", { class: "upd" }, "Updated by " + who(r.updatedBy) + (r.updatedAt ? " · " + fmtDate(r.updatedAt) : "")));
 
     var act = h("div", { class: "act" });
     if (url) act.appendChild(h("a", { class: "btn sm primary", href: url, target: "_blank", rel: "noopener noreferrer" }, "Download PKG"));
     else if (r.pkgUrl) act.appendChild(h("button", { class: "btn sm", type: "button", onclick: function () { copy(r.pkgUrl); } }, "Copy path"));
-    if (canWrite) act.appendChild(h("button", { class: "btn sm " + (r.pkgUrl ? "ghost" : ""), type: "button", onclick: function () { openEditor(r); } }, r.pkgUrl ? "Edit" : "Add details"));
+    act.appendChild(h("button", { class: "btn sm " + (r.pkgUrl ? "ghost" : ""), type: "button", onclick: function () { openEditor(r); } }, r.pkgUrl ? "Edit" : "Add details"));
 
     return h("div", { class: "row" },
       h("span", { class: "idx" }, String(i + 1)),
@@ -303,17 +336,16 @@ select.field { padding-inline-end: 8px; }
   function render() {
     renderTop();
     var box = $("rows"); box.textContent = "";
-    if (signedOut) { box.appendChild(h("div", { class: "state" }, h("b", null, "Sign in to continue"), "This tracker is only available to signed-in Claude users who have been given access. Sign in to Claude, then reload this page.")); return; }
-    if (failed) { box.appendChild(h("div", { class: "state" }, h("b", null, "Could not load the links"), "Refresh the page and try again.")); return; }
+    if (failed) { box.appendChild(h("div", { class: "state" }, h("b", null, "Could not load the links"), "Refresh the page. If it keeps happening, check the database setup.")); return; }
     if (!loaded) { box.appendChild(h("div", { class: "state" }, h("b", null, "Loading links…"))); return; }
-    if (!rows.length) { box.appendChild(h("div", { class: "state" }, h("b", null, "No links yet"), "They will appear here once they are added.")); return; }
+    if (!rows.length) { box.appendChild(h("div", { class: "state" }, h("b", null, "No links yet"), "Run supabase/schema.sql to load the list.")); return; }
     var list = rows.filter(function (r) { return matches(r, false); });
     if (!list.length) { box.appendChild(h("div", { class: "state" }, h("b", null, "No matches"), "Change the search or filters.")); return; }
     list.forEach(function (r) { box.appendChild(rowEl(r, rows.indexOf(r))); });
   }
 
-  async function exportXlsx() {
-    if (!dls || !window.XLSX) { toast("Excel export is not available here"); return; }
+  function exportXlsx() {
+    if (!window.XLSX) { toast("Excel export did not load. Check your connection."); return; }
     var data = rows.map(function (r, i) {
       var s = st(r);
       return {
@@ -326,9 +358,8 @@ select.field { padding-inline-end: 8px; }
     ws["!cols"] = [5, 30, 20, 30, 20, 9, 18, 13, 20, 12, 40, 50].map(function (w) { return { wch: w }; });
     ws["!autofilter"] = { ref: ws["!ref"] };
     var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "PKG Tracker");
-    var out = XLSX.write(wb, { type: "array", bookType: "xlsx" });
-    try { await dls.save({ filename: "PKG-Tracker-" + todayIso() + ".xlsx", data: new Uint8Array(out) }); toast("Excel file ready"); }
-    catch (e) { if (!e || e.code !== "dismissed") toast("Could not save the file"); }
+    XLSX.writeFile(wb, "PKG-Tracker-" + todayIso() + ".xlsx");
+    toast("Excel file downloaded");
   }
 
   function openEditor(r) {
@@ -366,16 +397,13 @@ select.field { padding-inline-end: 8px; }
       if (state.status === "partial" && !note.value.trim()) { err.textContent = "Write where it stopped."; return; }
       if (state.status === "done" && !date.value) { err.textContent = "Pick the finish date."; return; }
       save.disabled = true; save.textContent = "Saving…";
-      try {
-        await db.doc("links/" + r.id).update({
-          pkgUrl: u, coordinator: coord.value.trim(), status: state.status,
-          finishedAt: state.status === "done" ? date.value : "", note: note.value.trim(), updatedAt: Date.now(), updatedBy: myId || ""
-        });
-        close(); toast("Saved");
-      } catch (e) {
-        save.disabled = false; save.textContent = "Save";
-        err.textContent = "Could not save. Try again, or check that you have edit access.";
-      }
+      var res = await sb.from("links").update({
+        pkg_url: u, coordinator: coord.value.trim(), status: state.status,
+        finished_at: state.status === "done" ? date.value : null, note: note.value.trim(),
+        updated_at: new Date().toISOString(), updated_by: myEmail
+      }).eq("id", r.id);
+      if (res.error) { save.disabled = false; save.textContent = "Save"; err.textContent = "Could not save: " + res.error.message; return; }
+      close(); toast("Saved"); load();
     });
 
     var panel = h("div", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": "Edit link" },
@@ -392,35 +420,50 @@ select.field { padding-inline-end: 8px; }
     url.focus();
   }
 
+  async function load() {
+    var res = await sb.from("links").select("*").order("n");
+    if (res.error) { failed = true; render(); return; }
+    rows = res.data.map(fromDb); loaded = true; failed = false; render();
+  }
+  function subscribe() {
+    if (subscribed) return; subscribed = true;
+    sb.channel("links-changes").on("postgres_changes", { event: "*", schema: "public", table: "links" }, function () { load(); }).subscribe();
+  }
+
+  function applySession(s) {
+    if (!s) { $("app").hidden = true; $("login").hidden = false; rows = []; loaded = false; return; }
+    myEmail = s.user.email || "";
+    $("login").hidden = true; $("app").hidden = false;
+    var w = $("who"); w.textContent = "";
+    w.appendChild(h("span", { class: "av" }, (myEmail.charAt(0) || "U").toUpperCase()));
+    w.appendChild(h("span", null, "Signed in as ", h("b", null, myEmail)));
+    w.appendChild(h("button", { class: "btn sm", type: "button", onclick: function () { sb.auth.signOut(); } }, "Sign out"));
+    render(); subscribe(); load();
+  }
+
   $("q").addEventListener("input", function (e) { filter.q = e.target.value; render(); });
   $("proj").addEventListener("change", function (e) { filter.proj = e.target.value; render(); });
   $("export").addEventListener("click", exportXlsx);
-  render();
+  $("loginForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var btn = $("loginBtn"), err = $("loginErr"); err.textContent = "";
+    if (!sb) return;
+    btn.disabled = true; btn.textContent = "Signing in…";
+    var res = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    btn.disabled = false; btn.textContent = "Sign in";
+    if (res.error) err.textContent = "Wrong email or password.";
+  });
 
-  async function boot() {
-    var timer = setTimeout(function () { if (!loaded) { failed = true; render(); } }, 10000);
-    try {
-      db = await claude.use("db");
-      var user = await claude.use("user"); userNs = user;
-      if (user) { try { var me = await user.me(); myId = me.id || null; var w0 = $("who"); w0.textContent = ""; w0.appendChild(h("span", { class: "av" }, ((me.name || "Y").trim().charAt(0) || "Y").toUpperCase())); w0.appendChild(h("span", null, "Signed in as ", h("b", null, me.name || "you"))); w0.hidden = false; if (me.id && me.name) names[me.id] = me.name; } catch (e) {} }
-      if (user) { try { var w = await user.can("data.write"); canWrite = w !== false; } catch (e) { canWrite = true; } }
-      else canWrite = !!db;
-      $("readonly").hidden = canWrite;
-      claude.use("downloads").then(function (d) { dls = d; renderTop(); }, function () {});
-      if (!db) { clearTimeout(timer); signedOut = true; render(); return; }
-      db.collection("links").onSnapshot(function (snap) {
-        clearTimeout(timer);
-        rows = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; })
-          .sort(function (a, b) { return (a.n || 0) - (b.n || 0); });
-        loaded = true; failed = false; render();
-        var need = {}; rows.forEach(function (r) { if (r.updatedBy && !names[r.updatedBy]) need[r.updatedBy] = 1; });
-        var ids = Object.keys(need).slice(0, 64);
-        if (ids.length && userNs && userNs.profiles) userNs.profiles(ids).then(function (ps) {
-          ids.forEach(function (id) { if (ps && ps[id] && ps[id].name) names[id] = ps[id].name; }); render();
-        }, function () {});
-      }, function () { clearTimeout(timer); failed = true; render(); });
-    } catch (e) { clearTimeout(timer); failed = true; render(); }
+  if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || !window.supabase) {
+    $("login").hidden = false; $("loginForm").hidden = true;
+    $("loginSub").textContent = "Not configured yet. Add the Supabase URL and anon key to config.js.";
+  } else {
+    sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    sb.auth.getSession().then(function (r) { applySession(r.data.session); });
+    sb.auth.onAuthStateChange(function (ev, s) { if (ev === "SIGNED_OUT" || ev === "SIGNED_IN") applySession(s); });
   }
-  if (window.claude && window.claude.use) boot(); else { failed = true; render(); }
 })();
 </script>
+
+</body>
+</html>
