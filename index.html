@@ -1,0 +1,426 @@
+<title>PKG Tracker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* Layout: slim top bar with export, four status tiles that double as filters, then one dense row per radio link; edits happen in a side panel */
+:root {
+  --bg: #f4f6f7;
+  --surface: #ffffff;
+  --ink: #101c22;
+  --muted: #596b74;
+  --line: #e1e7ea;
+  --line-strong: #cbd5da;
+  --accent: #0b6b78;
+  --accent-ink: #ffffff;
+  --accent-soft: #e0f1f3;
+  --done: #1b7a4b;
+  --done-soft: #def3e7;
+  --part: #9a5700;
+  --part-soft: #fcebd0;
+  --todo: #52646d;
+  --todo-soft: #e9eef0;
+  --danger: #b3261e;
+  --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e181d; --surface: #162228; --ink: #e8f0f3; --muted: #8ea2ab; --line: #24343c; --line-strong: #33474f;
+    --accent: #4cc0ce; --accent-ink: #052a30; --accent-soft: #14363c;
+    --done: #5fd198; --done-soft: #143625; --part: #f2b660; --part-soft: #3a2a10;
+    --todo: #8ea2ab; --todo-soft: #1f2e35; --danger: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e181d; --surface: #162228; --ink: #e8f0f3; --muted: #8ea2ab; --line: #24343c; --line-strong: #33474f;
+  --accent: #4cc0ce; --accent-ink: #052a30; --accent-soft: #14363c;
+  --done: #5fd198; --done-soft: #143625; --part: #f2b660; --part-soft: #3a2a10;
+  --todo: #8ea2ab; --todo-soft: #1f2e35; --danger: #ff8a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 56px;
+}
+.wrap { max-width: 1200px; margin-inline: auto; display: flex; flex-direction: column; gap: 20px; }
+
+.top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; justify-content: space-between; }
+h1 { font-size: 28px; line-height: 1.15; font-weight: 700; margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 58ch; }
+
+.btn {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 8px 14px; min-height: 38px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+}
+.btn svg { width: 16px; height: 16px; flex: none; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.sm { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--accent); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.who { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.who .av { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+.who b { color: var(--ink); font-weight: 600; }
+.upd { color: var(--muted); font-size: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tile {
+  font: inherit; text-align: start; cursor: pointer; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.tile:hover { border-color: var(--line-strong); }
+.tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tile .lbl { color: var(--muted); font-size: 12.5px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+.tile .num { font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tile .lbl::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.tile.s-done .lbl::before { background: var(--done); }
+.tile.s-partial .lbl::before { background: var(--part); border-radius: 2px; transform: rotate(45deg); }
+.tile.s-todo .lbl::before { background: var(--todo); background: transparent; border: 2px solid var(--todo); }
+.tile.s-all .lbl::before { background: var(--accent); }
+.progress { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--todo-soft); overflow: hidden; display: flex; margin-top: -2px; }
+.progress i { display: block; height: 100%; }
+.progress .d { background: var(--done); }
+.progress .p { background: var(--part); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px; }
+.field {
+  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 8px; padding: 8px 12px; min-height: 38px; min-width: 0;
+}
+.search { flex: 1 1 240px; }
+select.field { padding-inline-end: 8px; }
+
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.head, .row {
+  display: grid; gap: 8px 20px; align-items: center; padding: 12px 18px;
+  grid-template-columns: 32px minmax(0, 2.6fr) minmax(0, 1fr) 104px minmax(0, 1.1fr) minmax(0, 1.5fr) 150px;
+}
+.head { background: var(--bg); color: var(--muted); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding-block: 10px; border-bottom: 1px solid var(--line); }
+.row { border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row:hover { background: color-mix(in srgb, var(--accent-soft) 40%, transparent); }
+.idx { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.sites { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pair { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.pair b { font-family: var(--font-mono); font-weight: 500; font-size: 13px; overflow-wrap: anywhere; }
+.pair .arrow { color: var(--muted); }
+.codes { color: var(--muted); font-family: var(--font-mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.type { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 0; }
+.tag { font-size: 11.5px; padding: 1px 7px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.type small { color: var(--muted); font-size: 12.5px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; width: fit-content; }
+.pill::before { content: ""; width: 8px; height: 8px; flex: none; background: currentColor; border-radius: 50%; }
+.pill.todo { background: var(--todo-soft); color: var(--todo); }
+.pill.todo::before { background: transparent; border: 2px solid currentColor; }
+.pill.partial { background: var(--part-soft); color: var(--part); }
+.pill.partial::before { border-radius: 2px; transform: rotate(45deg); }
+.pill.done { background: var(--done-soft); color: var(--done); }
+.pill.done::before { border-radius: 0; clip-path: polygon(14% 52%, 0 66%, 40% 100%, 100% 22%, 86% 8%, 40% 70%); width: 10px; height: 10px; }
+.coord { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.muted { color: var(--muted); font-weight: 400; }
+.detail { min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.detail .date { font-variant-numeric: tabular-nums; }
+.detail .blocker { color: var(--part); }
+.detail .blocker b { font-weight: 600; }
+.act { display: flex; gap: 6px; justify-content: flex-end; }
+.state { padding: 48px 16px; text-align: center; color: var(--muted); }
+.state b { display: block; color: var(--ink); font-size: 15px; margin-bottom: 4px; }
+.banner { background: var(--part-soft); color: var(--part); padding: 10px 14px; border-radius: 8px; }
+.toast { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-weight: 500; z-index: 40; max-width: calc(100% - 32px); }
+
+/* edit panel */
+.scrim { position: fixed; inset: 0; background: rgb(8 20 26 / .5); display: flex; justify-content: flex-end; z-index: 20; }
+.panel {
+  background: var(--surface); width: min(460px, 100%); height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) 20px;
+  box-shadow: -8px 0 40px rgb(0 0 0 / .22);
+}
+.panel h2 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+.panel .ids { display: flex; flex-direction: column; gap: 2px; background: var(--bg); border-radius: 8px; padding: 12px 14px; }
+.ids .pair b { font-size: 13px; }
+.lab { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13px; }
+.lab .field { font-weight: 400; font-size: 14px; width: 100%; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.seg button { font: inherit; font-weight: 500; cursor: pointer; padding: 9px 6px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); min-height: 40px; }
+.seg button[aria-pressed="true"].todo { background: var(--todo-soft); border-color: var(--todo); color: var(--todo); font-weight: 700; }
+.seg button[aria-pressed="true"].partial { background: var(--part-soft); border-color: var(--part); color: var(--part); font-weight: 700; }
+.seg button[aria-pressed="true"].done { background: var(--done-soft); border-color: var(--done); color: var(--done); font-weight: 700; }
+.err { color: var(--danger); min-height: 1.2em; }
+.btns { display: flex; gap: 8px; margin-top: auto; }
+.btns .primary { flex: 1; }
+
+@media (max-width: 960px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .head { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "sites status" "type type" "coord coord" "detail detail" "act act"; padding: 14px 16px; gap: 10px 12px; }
+  .idx { display: none; }
+  .sites { grid-area: sites; }
+  .row > .st { grid-area: status; align-self: start; }
+  .type { grid-area: type; flex-direction: row; align-items: center; gap: 8px; }
+  .coord { grid-area: coord; }
+  .coord:not(.none)::before { content: "Coordinator: "; color: var(--muted); font-weight: 400; }
+  .detail { grid-area: detail; }
+  .act { grid-area: act; justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: no-preference) { .progress i { transition: width .3s; } }
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>PKG Tracker</h1>
+      <p class="sub">Download link, coordinator and finish date for every radio link. If a link is not complete, note where it stopped.</p>
+    </div>
+    <div class="tools">
+    <div class="who" id="who" hidden></div>
+    <button class="btn primary" id="export" type="button" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+      Download Excel
+    </button>
+    </div>
+  </div>
+  <div id="readonly" class="banner" hidden>You have view-only access. You can see and download packages, but editing needs Contributor access or higher.</div>
+  <div class="tiles" id="tiles" aria-live="polite"></div>
+  <div class="controls">
+    <input class="field search" id="q" type="search" placeholder="Search site name, code or coordinator" aria-label="Search">
+    <select class="field" id="proj" aria-label="Project"></select>
+  </div>
+  <div class="list">
+    <div class="head" aria-hidden="true"><span>#</span><span>Link (Site A → Site B)</span><span>Type</span><span>Status</span><span>Coordinator</span><span>Finished / Stopped at</span><span></span></div>
+    <div id="rows"><div class="state"><b>Loading links…</b></div></div>
+  </div>
+</div>
+<div id="modal"></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  document.documentElement.lang = "en"; document.documentElement.dir = "ltr";
+  var STATUS = { todo: "Not started", partial: "Incomplete", done: "Done" };
+  var rows = [], loaded = false, failed = false, signedOut = false, canWrite = false, db = null, dls = null, userNs = null, myId = null, names = {};
+  var filter = { q: "", proj: "", st: "" };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (k === "class") el.className = attrs[k];
+      else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i]; if (c == null || c === false) continue;
+      el.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+    return el;
+  }
+  function safeUrl(u) { return /^https?:\/\//i.test((u || "").trim()) ? u.trim() : ""; }
+  var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  function fmtDate(iso) {
+    var p = (iso || "").split("-"); if (p.length !== 3) return iso || "";
+    return parseInt(p[2], 10) + " " + MON[parseInt(p[1], 10) - 1] + " " + p[0];
+  }
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function st(r) { return STATUS[r.status] ? r.status : "todo"; }
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 2600);
+  }
+
+  function matches(r, ignoreStatus) {
+    if (filter.proj && r.project !== filter.proj) return false;
+    if (!ignoreStatus && filter.st && st(r) !== filter.st) return false;
+    if (filter.q) {
+      var hay = [r.siteA, r.codeA, r.siteB, r.codeB, r.coordinator, r.action, r.note].join(" ").toLowerCase();
+      if (hay.indexOf(filter.q.toLowerCase()) < 0) return false;
+    }
+    return true;
+  }
+
+  function renderTop() {
+    var base = rows.filter(function (r) { return matches(r, true); });
+    var cnt = { todo: 0, partial: 0, done: 0 };
+    base.forEach(function (r) { cnt[st(r)]++; });
+    var total = base.length;
+    var box = $("tiles"); box.textContent = "";
+    [["", "All links", total, "all"], ["done", "Done", cnt.done, "done"], ["partial", "Incomplete", cnt.partial, "partial"], ["todo", "Not started", cnt.todo, "todo"]].forEach(function (c) {
+      box.appendChild(h("button", { class: "tile s-" + c[3], type: "button", "aria-pressed": String(filter.st === c[0]), onclick: function () { filter.st = c[0]; render(); } },
+        h("span", { class: "lbl" }, c[1]), h("span", { class: "num" }, String(c[2]))));
+    });
+    if (total) box.appendChild(h("div", { class: "progress", role: "img", "aria-label": cnt.done + " of " + total + " done" },
+      h("i", { class: "d", style: "width:" + (cnt.done / total * 100) + "%" }), h("i", { class: "p", style: "width:" + (cnt.partial / total * 100) + "%" })));
+
+    var projs = {}; rows.forEach(function (r) { if (r.project) projs[r.project] = 1; });
+    var sel = $("proj"), cur = filter.proj; sel.textContent = "";
+    sel.appendChild(h("option", { value: "" }, "All projects"));
+    Object.keys(projs).sort().forEach(function (k) { sel.appendChild(h("option", { value: k }, k)); });
+    sel.value = cur;
+    $("export").disabled = !rows.length || !dls;
+  }
+
+  function rowEl(r, i) {
+    var s = st(r), url = safeUrl(r.pkgUrl);
+    var detail = h("div", { class: "detail" });
+    if (s === "done") detail.appendChild(h("span", { class: "date" }, r.finishedAt ? "Finished " + fmtDate(r.finishedAt) : "Finished (no date)"));
+    if (s === "partial") detail.appendChild(r.note ? h("span", { class: "blocker" }, h("b", null, "Stopped at: "), r.note) : h("span", { class: "muted" }, "No note on where it stopped"));
+    else if (r.note) detail.appendChild(h("span", null, r.note));
+    if (s === "todo" && !r.note) detail.appendChild(h("span", { class: "muted" }, "—"));
+    if (r.updatedBy && r.updatedAt) detail.appendChild(h("span", { class: "upd" }, "Updated by " + (r.updatedBy === myId ? "you" : (names[r.updatedBy] || "a colleague")) + " · " + fmtDate(new Date(r.updatedAt).toISOString().slice(0, 10))));
+
+    var act = h("div", { class: "act" });
+    if (url) act.appendChild(h("a", { class: "btn sm primary", href: url, target: "_blank", rel: "noopener noreferrer" }, "Download PKG"));
+    else if (r.pkgUrl) act.appendChild(h("button", { class: "btn sm", type: "button", onclick: function () { copy(r.pkgUrl); } }, "Copy path"));
+    if (canWrite) act.appendChild(h("button", { class: "btn sm " + (r.pkgUrl ? "ghost" : ""), type: "button", onclick: function () { openEditor(r); } }, r.pkgUrl ? "Edit" : "Add details"));
+
+    return h("div", { class: "row" },
+      h("span", { class: "idx" }, String(i + 1)),
+      h("div", { class: "sites" },
+        h("div", { class: "pair" }, h("b", null, r.siteA || "—"), h("span", { class: "arrow", "aria-label": "to" }, "→"), h("b", null, r.siteB || "—")),
+        h("div", { class: "codes" }, [r.codeA, r.codeB].filter(Boolean).join("  →  "))),
+      h("div", { class: "type" }, r.project && h("span", { class: "tag" }, r.project), r.action && h("small", null, r.action)),
+      h("span", { class: "pill st " + s }, STATUS[s]),
+      h("div", { class: "coord" + (r.coordinator ? "" : " none muted") }, r.coordinator || "Not assigned"),
+      detail, act);
+  }
+
+  function copy(text) {
+    try { navigator.clipboard.writeText(text).then(function () { toast("Path copied"); }, function () { toast("Could not copy"); }); }
+    catch (e) { toast("Could not copy"); }
+  }
+
+  function render() {
+    renderTop();
+    var box = $("rows"); box.textContent = "";
+    if (signedOut) { box.appendChild(h("div", { class: "state" }, h("b", null, "Sign in to continue"), "This tracker is only available to signed-in Claude users who have been given access. Sign in to Claude, then reload this page.")); return; }
+    if (failed) { box.appendChild(h("div", { class: "state" }, h("b", null, "Could not load the links"), "Refresh the page and try again.")); return; }
+    if (!loaded) { box.appendChild(h("div", { class: "state" }, h("b", null, "Loading links…"))); return; }
+    if (!rows.length) { box.appendChild(h("div", { class: "state" }, h("b", null, "No links yet"), "They will appear here once they are added.")); return; }
+    var list = rows.filter(function (r) { return matches(r, false); });
+    if (!list.length) { box.appendChild(h("div", { class: "state" }, h("b", null, "No matches"), "Change the search or filters.")); return; }
+    list.forEach(function (r) { box.appendChild(rowEl(r, rows.indexOf(r))); });
+  }
+
+  async function exportXlsx() {
+    if (!dls || !window.XLSX) { toast("Excel export is not available here"); return; }
+    var data = rows.map(function (r, i) {
+      var s = st(r);
+      return {
+        "#": i + 1, "Site A Name": r.siteA, "Site A Code": r.codeA, "Site B Name": r.siteB, "Site B Code": r.codeB,
+        "Project": r.project, "Action Type": r.action, "Status": STATUS[s], "Coordinator": r.coordinator || "",
+        "Finish Date": s === "done" ? (r.finishedAt || "") : "", "Stopped At / Notes": r.note || "", "PKG Download Link": r.pkgUrl || ""
+      };
+    });
+    var ws = XLSX.utils.json_to_sheet(data);
+    ws["!cols"] = [5, 30, 20, 30, 20, 9, 18, 13, 20, 12, 40, 50].map(function (w) { return { wch: w }; });
+    ws["!autofilter"] = { ref: ws["!ref"] };
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "PKG Tracker");
+    var out = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+    try { await dls.save({ filename: "PKG-Tracker-" + todayIso() + ".xlsx", data: new Uint8Array(out) }); toast("Excel file ready"); }
+    catch (e) { if (!e || e.code !== "dismissed") toast("Could not save the file"); }
+  }
+
+  function openEditor(r) {
+    var m = $("modal"), state = { status: st(r) };
+    var url = h("input", { class: "field", id: "f-url", type: "text", inputmode: "url", placeholder: "https://…", value: r.pkgUrl || "" });
+    var coord = h("input", { class: "field", id: "f-coord", type: "text", list: "coords", value: r.coordinator || "", autocomplete: "off" });
+    var dl = h("datalist", { id: "coords" });
+    var seen = {}; rows.forEach(function (x) { if (x.coordinator && !seen[x.coordinator]) { seen[x.coordinator] = 1; dl.appendChild(h("option", { value: x.coordinator })); } });
+    var date = h("input", { class: "field", id: "f-date", type: "date", value: r.finishedAt || "" });
+    var note = h("textarea", { class: "field", id: "f-note", rows: "3" }); note.value = r.note || "";
+    var dateLab = h("label", { class: "lab", for: "f-date" }, "Finish date", date);
+    var noteText = h("span", null);
+    var noteLab = h("label", { class: "lab", for: "f-note" }, noteText, note);
+    var err = h("div", { class: "err", role: "alert" });
+    var seg = h("div", { class: "seg", role: "group", "aria-label": "Status" });
+
+    function sync() {
+      Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === state.status)); });
+      dateLab.hidden = state.status !== "done";
+      if (state.status === "done" && !date.value) date.value = todayIso();
+      noteText.textContent = state.status === "partial" ? "Where did it stop? (required)" : "Notes (optional)";
+    }
+    Object.keys(STATUS).forEach(function (k) {
+      seg.appendChild(h("button", { type: "button", class: k, "data-v": k, onclick: function () { state.status = k; sync(); } }, STATUS[k]));
+    });
+    sync();
+
+    var save = h("button", { class: "btn primary", type: "button" }, "Save");
+    function close() { m.textContent = ""; document.removeEventListener("keydown", onKey); }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    save.addEventListener("click", async function () {
+      err.textContent = "";
+      var u = url.value.trim();
+      if (u && !/^(https?:\/\/|\\\\|ftp:\/\/)/i.test(u)) { err.textContent = "The link must start with https:// or http://"; return; }
+      if (state.status === "partial" && !note.value.trim()) { err.textContent = "Write where it stopped."; return; }
+      if (state.status === "done" && !date.value) { err.textContent = "Pick the finish date."; return; }
+      save.disabled = true; save.textContent = "Saving…";
+      try {
+        await db.doc("links/" + r.id).update({
+          pkgUrl: u, coordinator: coord.value.trim(), status: state.status,
+          finishedAt: state.status === "done" ? date.value : "", note: note.value.trim(), updatedAt: Date.now(), updatedBy: myId || ""
+        });
+        close(); toast("Saved");
+      } catch (e) {
+        save.disabled = false; save.textContent = "Save";
+        err.textContent = "Could not save. Try again, or check that you have edit access.";
+      }
+    });
+
+    var panel = h("div", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": "Edit link" },
+      h("h2", null, "Edit link details"),
+      h("div", { class: "ids" }, h("div", { class: "pair" }, h("b", null, r.siteA), h("span", { class: "arrow" }, "→"), h("b", null, r.siteB)), h("div", { class: "codes" }, [r.codeA, r.codeB].filter(Boolean).join("  →  "))),
+      h("label", { class: "lab", for: "f-url" }, "PKG download link", url),
+      h("label", { class: "lab", for: "f-coord" }, "Coordinator", coord, dl),
+      h("div", { class: "lab" }, "Status", seg),
+      dateLab, noteLab, err,
+      h("div", { class: "btns" }, save, h("button", { class: "btn", type: "button", onclick: close }, "Cancel")));
+    m.textContent = "";
+    m.appendChild(h("div", { class: "scrim", onclick: function (e) { if (e.target === e.currentTarget) close(); } }, panel));
+    document.addEventListener("keydown", onKey);
+    url.focus();
+  }
+
+  $("q").addEventListener("input", function (e) { filter.q = e.target.value; render(); });
+  $("proj").addEventListener("change", function (e) { filter.proj = e.target.value; render(); });
+  $("export").addEventListener("click", exportXlsx);
+  render();
+
+  async function boot() {
+    var timer = setTimeout(function () { if (!loaded) { failed = true; render(); } }, 10000);
+    try {
+      db = await claude.use("db");
+      var user = await claude.use("user"); userNs = user;
+      if (user) { try { var me = await user.me(); myId = me.id || null; var w0 = $("who"); w0.textContent = ""; w0.appendChild(h("span", { class: "av" }, ((me.name || "Y").trim().charAt(0) || "Y").toUpperCase())); w0.appendChild(h("span", null, "Signed in as ", h("b", null, me.name || "you"))); w0.hidden = false; if (me.id && me.name) names[me.id] = me.name; } catch (e) {} }
+      if (user) { try { var w = await user.can("data.write"); canWrite = w !== false; } catch (e) { canWrite = true; } }
+      else canWrite = !!db;
+      $("readonly").hidden = canWrite;
+      claude.use("downloads").then(function (d) { dls = d; renderTop(); }, function () {});
+      if (!db) { clearTimeout(timer); signedOut = true; render(); return; }
+      db.collection("links").onSnapshot(function (snap) {
+        clearTimeout(timer);
+        rows = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; })
+          .sort(function (a, b) { return (a.n || 0) - (b.n || 0); });
+        loaded = true; failed = false; render();
+        var need = {}; rows.forEach(function (r) { if (r.updatedBy && !names[r.updatedBy]) need[r.updatedBy] = 1; });
+        var ids = Object.keys(need).slice(0, 64);
+        if (ids.length && userNs && userNs.profiles) userNs.profiles(ids).then(function (ps) {
+          ids.forEach(function (id) { if (ps && ps[id] && ps[id].name) names[id] = ps[id].name; }); render();
+        }, function () {});
+      }, function () { clearTimeout(timer); failed = true; render(); });
+    } catch (e) { clearTimeout(timer); failed = true; render(); }
+  }
+  if (window.claude && window.claude.use) boot(); else { failed = true; render(); }
+})();
+</script>
