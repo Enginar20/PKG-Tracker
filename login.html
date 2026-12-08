@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="site.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<style>
+body { padding-block: 24px; }
+.stage { min-height: calc(100vh - 48px); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 0; max-width: 1000px; margin-inline: auto; align-items: center; }
+.brand { padding: 24px 40px 24px 8px; display: flex; flex-direction: column; gap: 20px; }
+.mark { width: 44px; height: 44px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+.mark svg { width: 24px; height: 24px; }
+.brand h1 { font-size: 34px; line-height: 1.1; }
+.brand p { margin: 0; color: var(--muted); max-width: 40ch; font-size: 15px; }
+.sys { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.sys div { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+.sys i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.sys .t { background: var(--accent); } .sys .a { background: var(--amber); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 8px 30px rgb(15 29 34 / .06); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border-radius: 10px; padding: 4px; gap: 4px; }
+.tabs button { font: inherit; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: 8px; border-radius: 8px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+form { display: flex; flex-direction: column; gap: 14px; }
+.card h2 { font-size: 20px; }
+.card p.sub { margin: -10px 0 0; color: var(--muted); }
+.link { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 0; align-self: flex-start; }
+.pw { position: relative; }
+.pw .field { padding-inline-end: 64px; }
+.pw button { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); }
+.note { background: var(--accent-soft); color: var(--accent); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+@media (max-width: 800px) { .stage { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 20px; } .brand { padding: 8px 0; } .brand h1 { font-size: 28px; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="brand">
+    <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"/></svg></div>
+    <h1>Radio link tracking, in one place</h1>
+    <p>Sign in with your work account to open the trackers your team uses every day.</p>
+    <div class="sys">
+      <div><i class="t"></i>PKG Tracker: download links, coordinators, finish dates</div>
+      <div><i class="a"></i>Link Acceptance &amp; Clearance: reserves, emails, photos</div>
+    </div>
+  </section>
+
+  <section class="card" id="card">
+    <div class="tabs" role="tablist" id="tabs">
+      <button type="button" role="tab" id="tab-in" aria-selected="true">Sign in</button>
+      <button type="button" role="tab" id="tab-up" aria-selected="false">Request access</button>
+    </div>
+
+    <form id="fIn" novalidate>
+      <div><h2>Welcome back</h2></div>
+      <label class="lab" for="inEmail">Email<input class="field" id="inEmail" type="email" autocomplete="username" required></label>
+      <label class="lab" for="inPw">Password
+        <span class="pw"><input class="field" id="inPw" type="password" autocomplete="current-password" required><button class="btn sm" id="showPw" type="button">Show</button></span>
+      </label>
+      <div class="err" id="inErr" role="alert"></div>
+      <button class="btn primary" id="inBtn" type="submit">Sign in</button>
+      <button class="link" id="forgot" type="button">Forgot your password?</button>
+      <div class="ok" id="inOk" role="status"></div>
+    </form>
+
+    <form id="fUp" novalidate hidden>
+      <div><h2>Request access</h2></div>
+      <p class="sub">Create your account. An admin approves it before you can see the data.</p>
+      <label class="lab" for="upEmail">Work email<input class="field" id="upEmail" type="email" autocomplete="username" required></label>
+      <label class="lab" for="upPw">Password (at least 8 characters)<input class="field" id="upPw" type="password" autocomplete="new-password" minlength="8" required></label>
+      <div class="err" id="upErr" role="alert"></div>
+      <button class="btn primary" id="upBtn" type="submit">Create account</button>
+      <div class="note" id="upOk" role="status" hidden></div>
+    </form>
+
+    <form id="fNew" novalidate hidden>
+      <div><h2>Set a new password</h2></div>
+      <label class="lab" for="newPw">New password<input class="field" id="newPw" type="password" autocomplete="new-password" minlength="8" required></label>
+      <div class="err" id="newErr" role="alert"></div>
+      <button class="btn primary" type="submit">Save password</button>
+    </form>
+
+    <div class="note" id="cfg" hidden>Not configured yet. Add the Supabase URL and key to config.js.</div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ALLOWED = ["index.html", "pkg.html", "acceptance.html", "admin.html"];
+  function nextUrl() {
+    var n = new URLSearchParams(location.search).get("next");
+    return ALLOWED.indexOf(n) >= 0 ? n : "index.html";
+  }
+  function show(which) {
+    $("fIn").hidden = which !== "in"; $("fUp").hidden = which !== "up"; $("fNew").hidden = which !== "new";
+    $("tabs").hidden = which === "new";
+    $("tab-in").setAttribute("aria-selected", String(which === "in"));
+    $("tab-up").setAttribute("aria-selected", String(which === "up"));
+  }
+  $("tab-in").addEventListener("click", function () { show("in"); });
+  $("tab-up").addEventListener("click", function () { show("up"); });
+  $("showPw").addEventListener("click", function () {
+    var i = $("inPw"), on = i.type === "password"; i.type = on ? "text" : "password"; this.textContent = on ? "Hide" : "Show";
+  });
+  function friendly(e) {
+    var m = (e && e.message || "").toLowerCase();
+    if (m.indexOf("invalid login") >= 0) return "Wrong email or password.";
+    if (m.indexOf("not confirmed") >= 0) return "Confirm your email first. Check your inbox for the link we sent.";
+    if (m.indexOf("already") >= 0) return "This email already has an account. Use Sign in.";
+    if (m.indexOf("rate") >= 0 || m.indexOf("too many") >= 0) return "Too many attempts. Wait a minute and try again.";
+    if (m.indexOf("password") >= 0 && m.indexOf("character") >= 0) return "Use at least 8 characters for the password.";
+    if (m.indexOf("signup") >= 0 && m.indexOf("disabled") >= 0) return "New sign-ups are turned off. Ask an admin to create your account.";
+    if (m.indexOf("fetch") >= 0 || m.indexOf("network") >= 0) return "Could not reach the server. Check your connection.";
+    return (e && e.message) || "Something went wrong. Try again.";
+  }
+
+  PKG.onReady(function (ctx) {
+    var sb = ctx.sb;
+    if (!sb) { $("cfg").hidden = false; $("tabs").hidden = true; $("fIn").hidden = true; return; }
+    var recovering = /type=recovery/.test(location.hash);
+    if (ctx.session && !recovering) { location.replace(nextUrl()); return; }
+    sb.auth.onAuthStateChange(function (ev) { if (ev === "PASSWORD_RECOVERY") show("new"); });
+    if (recovering) show("new");
+
+    $("fIn").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("inErr").textContent = ""; $("inOk").textContent = "";
+      var em = $("inEmail").value.trim(), pw = $("inPw").value;
+      if (!em || !pw) { $("inErr").textContent = "Enter your email and password."; return; }
+      var b = $("inBtn"); b.disabled = true; b.textContent = "Signing in…";
+      var r = await sb.auth.signInWithPassword({ email: em, password: pw });
+      b.disabled = false; b.textContent = "Sign in";
+      if (r.error) { $("inErr").textContent = friendly(r.error); return; }
+      location.replace(nextUrl());
+    });
+    $("forgot").addEventListener("click", async function () {
+      $("inErr").textContent = ""; $("inOk").textContent = "";
+      var em = $("inEmail").value.trim();
+      if (!em) { $("inErr").textContent = "Type your email above first."; return; }
+      var r = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
+      if (r.error) $("inErr").textContent = friendly(r.error); else $("inOk").textContent = "If that email has an account, a reset link is on its way.";
+    });
+    $("fUp").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("upErr").textContent = ""; $("upOk").hidden = true;
+      var em = $("upEmail").value.trim(), pw = $("upPw").value;
+      if (!em || pw.length < 8) { $("upErr").textContent = "Enter your email and a password of at least 8 characters."; return; }
+      var b = $("upBtn"); b.disabled = true; b.textContent = "Creating…";
+      var r = await sb.auth.signUp({ email: em, password: pw });
+      b.disabled = false; b.textContent = "Create account";
+      if (r.error) { $("upErr").textContent = friendly(r.error); return; }
+      if (r.data && r.data.user && r.data.user.identities && r.data.user.identities.length === 0) { $("upErr").textContent = "This email already has an account. Use Sign in."; return; }
+      $("upOk").hidden = false;
+      $("upOk").textContent = r.data && r.data.session
+        ? "Account created. An admin has to approve it before you can see the data."
+        : "Account created. Confirm your email with the link we sent, then sign in. An admin also has to approve you.";
+    });
+    $("fNew").addEventListener("submit", async function (e) {
+      e.preventDefault(); $("newErr").textContent = "";
+      var pw = $("newPw").value;
+      if (pw.length < 8) { $("newErr").textContent = "Use at least 8 characters."; return; }
+      var r = await sb.auth.updateUser({ password: pw });
+      if (r.error) { $("newErr").textContent = friendly(r.error); return; }
+      location.replace("index.html");
+    });
+  });
+})();
+</script>
+</body>
+</html>

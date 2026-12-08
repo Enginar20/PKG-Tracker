@@ -1,0 +1,56 @@
+/* Shared look for Home, Sign in and Admin. PKG Tracker uses teal, Link Acceptance & Clearance uses amber. */
+:root {
+  --bg: #f3f6f7; --surface: #ffffff; --ink: #0f1d22; --muted: #566a73; --line: #e0e7ea; --line-strong: #c9d4d9;
+  --accent: #0b6b78; --accent-ink: #ffffff; --accent-soft: #e0f1f3;
+  --amber: #9c5c00; --amber-soft: #fbefd2;
+  --done: #1b7a4b; --done-soft: #def3e7; --part: #9a5700; --part-soft: #fcebd0; --todo: #52646d; --todo-soft: #e9eef0;
+  --danger: #b3261e; --danger-soft: #fbe4e1;
+  --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d171b; --surface: #15222a; --ink: #e8f0f3; --muted: #8fa3ac; --line: #24343c; --line-strong: #33474f;
+    --accent: #4cc0ce; --accent-ink: #052a30; --accent-soft: #14363c;
+    --amber: #f0b23a; --amber-soft: #3a2c0e;
+    --done: #5fd198; --done-soft: #143625; --part: #f2b660; --part-soft: #3a2a10; --todo: #8fa3ac; --todo-soft: #1f2e35;
+    --danger: #ff8a80; --danger-soft: #3d1f1a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d171b; --surface: #15222a; --ink: #e8f0f3; --muted: #8fa3ac; --line: #24343c; --line-strong: #33474f;
+  --accent: #4cc0ce; --accent-ink: #052a30; --accent-soft: #14363c;
+  --amber: #f0b23a; --amber-soft: #3a2c0e;
+  --done: #5fd198; --done-soft: #143625; --part: #f2b660; --part-soft: #3a2a10; --todo: #8fa3ac; --todo-soft: #1f2e35;
+  --danger: #ff8a80; --danger-soft: #3d1f1a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 56px;
+}
+h1, h2, h3 { margin: 0; letter-spacing: -0.015em; text-wrap: balance; }
+.btn {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 8px 14px; min-height: 38px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.sm { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.field {
+  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 8px; padding: 9px 12px; min-height: 40px; min-width: 0; width: 100%;
+}
+.lab { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13px; }
+.err { color: var(--danger); min-height: 1.3em; font-size: 13.5px; }
+.ok { color: var(--done); font-size: 13.5px; }
+.muted { color: var(--muted); }
+.toast { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-weight: 500; z-index: 60; max-width: calc(100% - 32px); }

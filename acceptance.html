@@ -158,6 +158,9 @@ section.sec h3{margin:0 0 10px;font-size:1rem;font-weight:600;display:flex;gap:1
   .back{display:inline-block}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+[data-ro] #add,[data-ro] #gdrop{display:none!important}
+[data-ro] .detail-pane input,[data-ro] .detail-pane textarea,[data-ro] .detail-pane select,[data-ro] .detail-pane [data-act]:not([data-act="zoom"]){pointer-events:none;opacity:.7}
+.rohint{background:var(--accent-bg);color:var(--accent);border-radius:8px;padding:9px 14px;margin-bottom:12px;font-weight:500}
 </style>
 </head>
 <body>
@@ -751,12 +754,13 @@ async function loadAll(){
 }
 async function boot(){
   renderDetail();renderList();
-  if(!sb){loaded=true;renderList();setSync("err","Not configured: add the Supabase keys to config.js");return}
-  var s=(await sb.auth.getSession()).data.session;
-  if(!s){location.replace("index.html?next=acceptance.html");return}
-  db=sb;assets=sb;setSync("ok","Connected");
-  await loadAll();
-  sb.channel("acceptance-changes").on("postgres_changes",{event:"*",schema:"public",table:"acceptance"},function(){loadAll()}).subscribe();
+  PKG.onReady(async function(ctx){
+    sb=ctx.sb;db=sb;assets=ctx.canEdit?sb:null;
+    if(!ctx.canEdit){app.dataset.ro="1";var n=document.createElement("div");n.className="rohint";n.textContent="View-only access. Engineers and admins can edit.";app.insertBefore(n,app.firstChild)}
+    setSync("ok","Connected");
+    await loadAll();
+    sb.channel("acceptance-changes").on("postgres_changes",{event:"*",schema:"public",table:"acceptance"},function(){loadAll()}).subscribe();
+  });
 }
 boot();
 })();

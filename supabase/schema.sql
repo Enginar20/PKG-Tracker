@@ -14,10 +14,7 @@ create table if not exists public.links (
 );
 
 alter table public.links enable row level security;
-drop policy if exists "signed-in read" on public.links;
-drop policy if exists "signed-in write" on public.links;
-create policy "signed-in read"  on public.links for select to authenticated using (true);
-create policy "signed-in write" on public.links for update to authenticated using (true) with check (true);
+-- access rules live in roles.sql (run it after this file)
 
 -- live updates between engineers
 do $$ begin
