@@ -8,7 +8,11 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js"></script>
+<script src="common.js"></script>
 <style>
+[hidden]{display:none!important}
+body{margin:0}
+
 /* Layout: slim top bar with export, four status tiles that double as filters, then one dense row per radio link; edits happen in a side panel */
 :root {
   --bg: #f4f6f7;
@@ -432,12 +436,13 @@ select.field { padding-inline-end: 8px; }
 
   function applySession(s) {
     if (!s) { $("app").hidden = true; $("login").hidden = false; rows = []; loaded = false; return; }
+    var nx = new URLSearchParams(location.search).get("next");
+    if (nx === "acceptance.html") { location.replace(nx); return; }
     myEmail = s.user.email || "";
     $("login").hidden = true; $("app").hidden = false;
     var w = $("who"); w.textContent = "";
     w.appendChild(h("span", { class: "av" }, (myEmail.charAt(0) || "U").toUpperCase()));
     w.appendChild(h("span", null, "Signed in as ", h("b", null, myEmail)));
-    w.appendChild(h("button", { class: "btn sm", type: "button", onclick: function () { sb.auth.signOut(); } }, "Sign out"));
     render(); subscribe(); load();
   }
 
@@ -454,11 +459,11 @@ select.field { padding-inline-end: 8px; }
     if (res.error) err.textContent = "Wrong email or password.";
   });
 
-  if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || !window.supabase) {
+  if (!window.PKG_SB) {
     $("login").hidden = false; $("loginForm").hidden = true;
     $("loginSub").textContent = "Not configured yet. Add the Supabase URL and anon key to config.js.";
   } else {
-    sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    sb = window.PKG_SB;
     sb.auth.getSession().then(function (r) { applySession(r.data.session); });
     sb.auth.onAuthStateChange(function (ev, s) { if (ev === "SIGNED_OUT" || ev === "SIGNED_IN") applySession(s); });
   }
